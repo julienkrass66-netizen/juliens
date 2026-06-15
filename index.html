@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>JU7IEN Reaction</title>
+
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+
+body{
+margin:0;
+font-family:Arial;
+color:white;
+text-align:center;
+overflow:hidden;
+background:url("https://images.unsplash.com/photo-1496588152823-86ff7695e68f?auto=format&fit=crop&w=1400&q=80");
+background-size:cover;
+background-position:center;
+}
+
+body::before{
+content:"";
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.82);
+z-index:-1;
+}
+
+h1{color:#7dd3fc;font-size:20px;margin:10px}
+
+.panel{
+background:rgba(20,20,40,0.6);
+padding:12px;
+margin:10px auto;
+width:92%;
+max-width:420px;
+border-radius:14px;
+}
+
+input,button{
+font-size:16px;
+padding:14px;
+border-radius:12px;
+border:none;
+}
+
+input{
+width:70%;
+background:rgba(0,0,0,0.4);
+color:white;
+}
+
+button{
+background:linear-gradient(90deg,#7dd3fc,#a78bfa);
+font-weight:bold;
+}
+
+.grid{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:10px;
+width:92%;
+max-width:360px;
+margin:15px auto;
+}
+
+.cell{
+aspect-ratio:1;
+border-radius:14px;
+background:rgba(255,255,255,0.08);
+}
+
+.active{
+background:linear-gradient(135deg,#38bdf8,#a78bfa);
+}
+
+.stats{font-size:14px;color:#cbd5e1}
+
+#crown{margin-left:6px;color:gold}
+
+a{color:#a78bfa;text-decoration:none}
+</style>
+</head>
+
+<body>
+
+<h1> JU7IEN Reaction</h1>
+
+<div class="panel">
+🔗 <a href="https://www.instagram.com/ju7ienn/" target="_blank">@ju7ienn Instagram</a>
+</div>
+
+<div class="panel">
+<input id="name" placeholder="Dein Name">
+<button onclick="startGame()">START</button>
+</div>
+
+<div class="panel stats">
+⭐ Score: <span id="score">0</span> |
+📈 Level: <span id="level">1</span> |
+⏱ Zeit: <span id="time">90</span> |
+🏆 #<span id="rankpos">-</span>
+<span id="crown"></span>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+<script>
+
+const firebaseConfig = {
+apiKey:"DEIN_API_KEY",
+authDomain:"DEIN_PROJECT.firebaseapp.com",
+databaseURL:"https://DEIN_PROJECT.firebaseio.com",
+projectId:"DEIN_PROJECT"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db=firebase.database();
+
+// GAME
+let score=0,level=1,time=90,active=-1,running=false,speed=780,timer;
+
+// 👇 WICHTIG: blockiert Mehrfachklicks pro Runde
+let canClick = false;
+
+let playerId = localStorage.getItem("jid");
+if(!playerId){
+  playerId = "p_" + Math.random().toString(36).substr(2,9);
+  localStorage.setItem("jid",playerId);
+}
+
+function createGrid(){
+const grid=document.getElementById("grid");
+for(let i=0;i<16;i++){
+let c=document.createElement("div");
+c.className="cell";
+c.addEventListener("touchstart",()=>hit(i));
+c.addEventListener("click",()=>hit(i));
+grid.appendChild(c);
+}
+}
+createGrid();
+
+function startGame(){
+const name=document.getElementById("name").value;
+if(!name)return alert("Name fehlt!");
+
+score=0;
+level=1;
+time=90;
+speed=780;
+running=true;
+
+update();
+
+clearInterval(timer);
+timer=setInterval(()=>{
+time--;
+if(time<=0)endGame();
+update();
+},1000);
+
+next();
+}
+
+function next(){
+if(!running)return;
+
+canClick = true; // 👈 nur jetzt darf geklickt werden
+
+document.querySelectorAll(".cell").forEach(c=>c.classList.remove("active"));
+
+active=Math.floor(Math.random()*16);
+document.querySelectorAll(".cell")[active].classList.add("active");
+
+setTimeout(next,speed);
+}
+
+function hit(i){
+if(!running)return;
+
+// 👇 nur 1 Klick pro Ziel erlaubt
+if(!canClick) return;
+
+canClick = false; // blockiert weitere Klicks
+
+if(i===active){
+score++;
+
+if(score%8===0){
+level++;
+speed = Math.max(200, speed - 65);
+}
+}
+
+update();
+}
+
+function endGame(){
+running=false;
+clearInterval(timer);
+
+const name=document.getElementById("name").value;
+
+db.ref("ranking/"+playerId).set({
+name:name,
+score:score,
+level:level,
+id:playerId
+});
+
+loadRanking();
+alert("Game Over: "+score);
+}
+
+function loadRanking(){
+db.ref("ranking").once("value",(snap)=>{
+
+let arr=[];
+snap.forEach(x=>arr.push(x.val()));
+
+arr.sort((a,b)=>b.score-a.score);
+
+let pos="-";
+let isFirst=false;
+
+for(let i=0;i<arr.length;i++){
+if(arr[i].id===playerId){
+pos=i+1;
+if(i===0)isFirst=true;
+break;
+}
+}
+
+document.getElementById("rankpos").innerText=pos;
+document.getElementById("crown").innerText=isFirst?"👑":"";
+});
+}
+
+function update(){
+document.getElementById("score").innerText=score;
+document.getElementById("level").innerText=level;
+document.getElementById("time").innerText=time;
+
+loadRanking();
+}
+
+</script>
+
+</body>
+</html>
